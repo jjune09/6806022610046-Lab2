@@ -2,7 +2,8 @@
 // main.ts ไม่มีกฎของระบบเอง ทุกปุ่มเรียกฟังก์ชันใน borrowRules.ts
 // ลำดับทุกครั้ง: event → กฎ → saveItems → render
 import type { Equipment } from "../types";
-import { loadItems } from "../data/store";
+import { loadItems, saveItems } from "../data/store";
+import { listAvailable, borrowItem, returnItem, addItem, removeItem } from "../domain/borrowRules";
 // CP5–CP6: import ฟังก์ชันที่ต้องใช้เพิ่ม เช่น
 // import { listAvailable, borrowItem } from "../domain/borrowRules";
 // import { saveItems } from "../data/store";
@@ -16,11 +17,14 @@ const USER_ID = "ก้อง";
 const list = document.querySelector("#equipment-list");
 const summary = document.querySelector("#summary");
 const message = document.querySelector("#message");
-const form = document.getElementById("#add-form");
-if (!(form instanceof HTMLFormElement)) throw new Error("ไม่พบ <form id=\"add-form\">");
 if (!(list instanceof HTMLUListElement)) throw new Error("ไม่พบ <ul id=\"equipment-list\">");
 if (!(summary instanceof HTMLParagraphElement)) throw new Error("ไม่พบ <p id=\"summary\">");
 if (!(message instanceof HTMLParagraphElement)) throw new Error("ไม่พบ <p id=\"message\">");
+
+const addForm = document.querySelector("#add-form");
+const newNameInput = document.querySelector("#new-name");
+if (!(addForm instanceof HTMLFormElement)) throw new Error("ไม่พบ <form id=\"add-form\">");
+if (!(newNameInput instanceof HTMLInputElement)) throw new Error("ไม่พบ <input id=\"new-name\">");
 // CP6: หา #add-form (HTMLFormElement) และ #new-name (HTMLInputElement) แบบเดียวกัน
 
 // ---------- state ----------
@@ -41,7 +45,34 @@ const showMessage = (text: string, kind: "error" | "info" = "error"): void => {
 
 // ---------- CP5 render ----------
 const render = (current: readonly Equipment[]): void => {
-  summary.textContent = `มีอุปกรณ์ ${current.length} รายการ`;
+  const availableCount = listAvailable(current).length;
+  summary.textContent = `มีอุปกรณ์ ${current.length} รายการ · ว่าง ${availableCount}`;
+
+  list.replaceChildren();
+  for (const item of current) {
+  const li = document.createElement("li");
+  const label = document.createElement("span");
+      const statusText = item.status === "available" ? "ว่าง" : `${item.borrowedBy} ยืม`;
+      label.textContent = `${item.name} · ${statusText}`;
+      const actionButton = document.createElement("button");
+      actionButton.dataset.id = String(item.id);
+      if (item.status === "available") {
+        actionButton.textContent = "ยืม";
+        actionButton.dataset.action = "borrow";
+      } else {
+        actionButton.textContent = "คืน";
+        actionButton.dataset.action = "return";
+      }
+      const removeButton = document.createElement("button");
+      removeButton.textContent = "ลบ";
+      removeButton.dataset.id = String(item.id);
+      removeButton.dataset.action = "remove";
+      li.append(label, actionButton, removeButton);
+      list.append(li);
+    }
+      
+  
+
 
   // CP5: วาดรายการอุปกรณ์ใน list (ต่อยอดจาก Lab 1 CP5 ที่ใช้ for...of + createElement("li"))
   // 1. list.replaceChildren() ล้างของเก่าก่อน
@@ -55,6 +86,46 @@ const render = (current: readonly Equipment[]): void => {
 };
 
 // ---------- CP6 event ----------
+addForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  try {
+    items = addItem(items, newNameInput.value);
+    saveItems(items);
+    render(items);
+    newNameInput.value = "";
+    showMessage("");
+  } catch (err) {
+    showMessage(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
+  }
+});
+
+list.addEventListener("click", (event) => {
+  const button = event.target;
+  if (!(button instanceof HTMLButtonElement)) {
+    return;
+  }
+
+  const id = Number(button.dataset.id);
+  const action = button.dataset.action;
+
+  try {
+    if (action === "borrow") {
+      items = borrowItem(items, id, USER_ID);
+    } else if (action === "return") {
+      items = returnItem(items, id);
+    } else if (action === "remove") {
+      items = removeItem(items, id);
+    } else {
+      return;
+    }
+
+    saveItems(items);
+    render(items);
+    showMessage("");
+  } catch (err) {
+    showMessage(err instanceof Error ? err.message : "เกิดข้อผิดพลาด");
+  }
+});
 // ฟอร์มเพิ่ม:
 //   form.addEventListener("submit", (event) => { ... })
 //   event.preventDefault() ก่อน ไม่อย่างนั้นหน้ารีโหลดและ state หาย
